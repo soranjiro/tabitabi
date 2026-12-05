@@ -98,6 +98,17 @@
   }
   type DrawNode = { node: PlanGraphNode; x: number; y: number; color: string; label: string; exit: number };
   type DrawEdge = { edge: PlanGraphEdge; path: string; color: string; x: number; y: number };
+  function mainHeight(node: PlanGraphNode) {
+    return 76 + 18 * (Number(Boolean(node.location)) + Number(node.participants.length > 0)
+      + Number(Boolean(node.notes || node.link)));
+  }
+  function choiceHeight(node: PlanGraphNode) {
+    return Math.min(300, Math.max(80, node.options.length * 92 + 60));
+  }
+  function cardHeight(node: PlanGraphNode, expanded: string[]) {
+    return mainHeight(node) + 3 + (node.kind === 'choices'
+      ? 36 + (expanded.includes(node.id) ? choiceHeight(node) : 0) : 0);
+  }
   function layout(nodes: PlanGraphNode[], edges: PlanGraphEdge[], folded: string[], expanded: string[]) {
     const originalParents = new Map(nodes.map(n => [n.id, edges.filter(e => e.to === n.id).map(e => e.from)]));
     const roots = nodes.filter(n => !originalParents.get(n.id)?.length);
@@ -163,10 +174,8 @@
     const maxRank = Math.max(0, ...ranks.values());
     const heights = Array.from({ length: maxRank + 1 }, () => 136);
     for (const node of sorted) {
-      if (node.kind === 'choices' && expanded.includes(node.id)) {
-        const rank = ranks.get(node.id)!;
-        heights[rank] = Math.max(heights[rank], 176 + Math.min(300, node.options.length * 92 + 60));
-      }
+      const rank = ranks.get(node.id)!;
+      heights[rank] = Math.max(heights[rank], cardHeight(node, expanded) + 60);
     }
     const rowY: number[] = [];
     let cursor = 118;
@@ -190,7 +199,7 @@
     const draws: DrawNode[] = sorted.map(n => {
       return { node: n, x: 310 + ((xs.get(n.id) ?? 0) - minimum) * 330,
         y: rowY[ranks.get(n.id) ?? 0], label: routeLabels.get(n.id) ?? '',
-        exit: n.kind === 'choices' ? 66 + (expanded.includes(n.id) ? Math.min(300, n.options.length * 92 + 60) : 0) : 36,
+        exit: cardHeight(n, expanded) - 36,
         color: !shownEdges.some(edge => edge.to === n.id) || shownEdges.filter(edge => edge.to === n.id).length > 1 ? '#64a58c' : colors[colorIds.get(n.id) ?? 0] };
     });
     const positions = new Map(draws.map(d => [d.node.id, d]));
@@ -339,6 +348,8 @@
     return roots.length > 1 || [...out.values()].some(n => n > 1) || [...incoming.values()].some(n => n > 1);
   });
   const selected = $derived(displayNodes.find(n => n.id === selectedId) ?? null);
+  const selectedIncoming = $derived(displayEdges.filter(edge => edge.to === selectedId));
+  const selectedOutgoing = $derived(displayEdges.filter(edge => edge.from === selectedId));
   const routeStarts = $derived(displayEdges.filter(edge => edge.label || displayEdges.filter(other => other.from === edge.from).length > 1));
   const candidateNodes = $derived(displayNodes.filter(node => node.options.length));
   const moveTargets = $derived(selected ? displayNodes.flatMap(node =>
@@ -609,6 +620,7 @@
     if (!canEdit) return;
     gapMenu = { from, to };
     joinSourceId = null;
+    selectedId = null;
   }
   function insertFromGap() {
     if (!gapMenu) return;
@@ -851,8 +863,7 @@
         {/if}
         <MobileComparisonGrid nodes={drawn.nodes} edges={displayEdges.filter(edge => !folded.includes(edge.id))}
           {canEdit} {selectedId} joining={joinSourceId !== null}
-          onSelect={id => { const node = displayNodes.find(value => value.id === id); if (node) void chooseNode(node); }}
-          onInsert={(from, to) => openGap(from, to)} onAppend={id => newStep(id)} />
+          onSelect={id => { const node = displayNodes.find(value => value.id === id); if (node) void chooseNode(node); }} />
       {/if}
       <div class="graph-scroll" class:single={!isBranched} class:mobile-graph-hidden={isBranched}
         role="region" aria-label="分岐したプランの予定一覧">
@@ -874,17 +885,6 @@
             <circle cx={link.x} cy={link.y} r="3" fill={link.color}/>
           {/each}
         </svg>
-        {#if canEdit}
-          {#each drawn.nodes.filter(item => !displayEdges.some(edge => edge.to === item.node.id)) as root (root.node.id)}
-            <button class="graph-gap graph-gap-root" style:left={root.x + 'px'} style:top={(root.y - 80) + 'px'}
-              aria-label={root.node.title + 'の前に予定を追加'} onclick={() => openGap(null, root.node.id)}>＋ 追加</button>
-          {/each}
-          {#each drawn.links as link (link.edge.id)}
-            <button class="graph-gap graph-gap-edge" style:left={link.x + 'px'} style:top={link.y + 'px'}
-              aria-label={(displayNodes.find(node => node.id === link.edge.to)?.title ?? '次の予定') + 'の前に予定を追加'}
-              onclick={() => openGap(link.edge.from, link.edge.to)}>＋</button>
-          {/each}
-        {/if}
         {#each drawn.ticks as tick}
           <div class="time-tick" style:top={(tick.y - 8) + 'px'}>{tick.label}</div>
         {/each}
@@ -892,11 +892,7 @@
           {@const node = item.node}
           {@const picked = node.options.find(candidate => candidate.id === node.selected_option_id)}
           <div class="graph-node" class:is-selected={selectedId === node.id} class:choice-node={node.kind === 'choices'} class:is-drag-over={dragOverId === node.id}
-            style:left={(item.x - 155) + 'px'} style:top={(item.y - 36) + 'px'} style:--lane-color={item.color}>
-            {#if canEdit && !displayEdges.some(edge => edge.to === node.id)}
-              <button class="mobile-root-gap" aria-label={node.title + 'の前に予定を追加'}
-                onclick={() => openGap(null, node.id)}>＋ 予定を追加</button>
-            {/if}
+            style:left={(item.x - 155) + 'px'} style:top={(item.y - 36) + 'px'} style:--lane-color={item.color} style:--node-main-height={mainHeight(node) + 'px'} style:--choice-height={choiceHeight(node) + 'px'}>
             {#if index === 0 || node.start_local.slice(0, 10) !== drawn.nodes[index - 1].node.start_local.slice(0, 10)}
               <span class="mobile-date">{node.start_local ? node.start_local.slice(0, 10).replaceAll('-', '/') : '日時未定'}</span>
             {/if}
@@ -944,25 +940,6 @@
                 </div>
               {/if}
             {/if}
-            {#if canEdit}
-              {#each displayEdges.filter(edge => edge.from === node.id) as edge (edge.id)}
-                <button class="mobile-gap" onclick={() => openGap(node.id, edge.to)}
-                  aria-label={(displayNodes.find(value => value.id === edge.to)?.title ?? '次の予定') + 'の前に予定を追加'}>＋ 予定を追加</button>
-              {/each}
-            {/if}
-            {#if canEdit && !displayEdges.some(edge => edge.from === node.id)}
-              <div class="route-end">
-                <div class="route-buttons">
-                  <button class="continue-route" aria-label={node.title + 'の次の予定を追加'}
-                    onclick={() => newStep(node.id)}>
-                    <span class="route-plus" aria-hidden="true">＋</span>
-                    <span>次の予定</span>
-                  </button>
-                  <button class="route-more" aria-label={node.title + 'の後に予定を追加・接続'}
-                    onclick={() => openGap(node.id, null)}>⋯</button>
-                </div>
-              </div>
-            {/if}
           </div>
         {/each}
       </div>
@@ -979,16 +956,30 @@
         {#if selected.link}<a class="external" href={selected.link} target="_blank" rel="noopener noreferrer">参考リンク</a>{/if}
         <div class="panel-actions">
           {#if canEdit}
-            <button class="primary" onclick={() => {
-              const out = displayEdges.filter(edge => edge.from === selected!.id);
-              if (out.length > 1) { error = '挿入する分岐先の＋ボタンを選んでください。'; return; }
-              openGap(selected!.id, out[0]?.to ?? null);
-            }}>＋ この後に追加</button>
-            <button onclick={() => {
-              const incoming = displayEdges.filter(edge => edge.to === selected!.id);
-              if (incoming.length > 1) { error = '合流前の接続を選んでください。'; return; }
-              openGap(incoming[0]?.from ?? null, selected!.id);
-            }}>＋ この前に追加</button>
+            {#if selectedOutgoing.length <= 1}
+              <button class="primary" onclick={() => openGap(selected!.id, selectedOutgoing[0]?.to ?? null)}>＋ この後に追加</button>
+            {:else}
+              <details class="placement-options">
+                <summary>＋ この後に追加</summary>
+                {#each selectedOutgoing as edge (edge.id)}
+                  <button onclick={() => openGap(edge.from, edge.to)}>
+                    {edge.label ? edge.label + '：' : ''}{displayNodes.find(node => node.id === edge.to)?.title ?? '予定'} の前
+                  </button>
+                {/each}
+              </details>
+            {/if}
+            {#if selectedIncoming.length <= 1}
+              <button onclick={() => openGap(selectedIncoming[0]?.from ?? null, selected!.id)}>＋ この前に追加</button>
+            {:else}
+              <details class="placement-options">
+                <summary>＋ この前に追加</summary>
+                {#each selectedIncoming as edge (edge.id)}
+                  <button onclick={() => openGap(edge.from, edge.to)}>
+                    {edge.label ? edge.label + '：' : ''}{displayNodes.find(node => node.id === edge.from)?.title ?? '予定'} の後
+                  </button>
+                {/each}
+              </details>
+            {/if}
             <button onclick={() => newStep(selected!.id, false, '別プラン')}>↗ ここから分岐</button>
             <button onclick={() => { joinSourceId = selected!.id; selectedId = null; }}>↘ 既存予定に合流</button>
             <button onclick={() => openOption(selected!)}>◇ 候補を追加</button>
@@ -1219,11 +1210,6 @@
   .node-copy .participants{color:#387864}.node-price{font-size:11px;white-space:nowrap;font-weight:750;font-variant-numeric:tabular-nums}
   .outline{border:1px solid #dce3df;border-radius:999px;padding:10px 16px;color:#2f6657;background:white;box-shadow:0 3px 10px #26332f0a}
   .new-plan-button{font-size:12px;white-space:nowrap}
-  .route-end{position:absolute;top:calc(100% + 4px);left:0;width:100%;display:flex;flex-direction:column;align-items:center;z-index:3;pointer-events:none}
-  .route-end::before{content:'';height:12px;border-left:2px solid var(--lane-color);opacity:.55}
-  .continue-route{pointer-events:auto;display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 13px;border:1px dashed var(--lane-color);border-radius:999px;background:#fff;color:#315b4c;box-shadow:0 2px 8px #233a2b12;font-size:11px;font-weight:750;white-space:nowrap}
-  .continue-route:hover,.continue-route:focus-visible{background:#eaf5ed;outline:2px solid #b4d5c0;outline-offset:2px}
-  .route-plus{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#2f6657;color:#fff;font-size:15px;font-weight:650;line-height:1}
   .choice-node{z-index:2}.choice-summary{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-top:1px solid #edf1eb;font-size:11px;color:#6a7e70}
   .choice-summary button{border:0;background:transparent;color:#356d5b;font-weight:700;font-size:11px}
   .choice-list{max-height:300px;overflow-y:auto;padding:6px 8px 10px;display:grid;gap:6px}
@@ -1258,7 +1244,6 @@
     .graph-node{position:relative;left:auto!important;top:auto!important;width:100%;border-left:3px solid var(--lane-color);border-top:1px solid #dfe6df}
     .lane-caption,.mobile-common{position:static;display:inline-block;margin:10px 10px 0;font-size:11px;background:color-mix(in srgb,var(--lane-color) 8%,white)}
     .node-main{min-height:70px;padding:12px}.node-copy strong{font-size:14px}.node-copy small{font-size:12px}.node-price{font-size:12px}
-    .route-end{position:relative;top:auto;padding-bottom:10px}.route-end::before{display:none}
     .graph-toolbar{position:static}.sidebar-card{padding:16px}.sidebar-candidate{padding:6px 2px}
     /* Keep selected-step controls in document flow. A fixed sheet blocks candidate cards
        and the application's bottom navigation on narrow screens. */
@@ -1271,15 +1256,9 @@
   .graph-scroll.single .graph-canvas{width:100%!important;min-width:640px}
   .graph-scroll.single .graph-wires{display:none}
   .graph-scroll.single .graph-node{left:118px!important;width:calc(100% - 138px)}
-  .graph-scroll.single .graph-gap-edge,.graph-scroll.single .graph-gap-root{left:50%!important}
   .drag-grip{display:grid;place-items:center;flex:none;font-size:16px;letter-spacing:-3px;color:#90a498;cursor:grab}
   .graph-node.is-drag-over{outline:2px dashed #409477;outline-offset:5px}
-  .graph-gap{position:absolute;transform:translate(-50%,-50%);z-index:4;min-width:36px;min-height:36px;border:1px dashed #97bea9;border-radius:999px;background:#fff;color:#2f6657;box-shadow:0 3px 10px #21433215;font-size:12px;font-weight:750}
-  .graph-gap:hover,.graph-gap:focus-visible{background:#eaf5ee;border-style:solid}
-  .graph-gap-root{padding:6px 12px;white-space:nowrap}
-  .route-buttons{display:flex;align-items:center;gap:7px;pointer-events:auto}
-  .route-more{display:grid;place-items:center;width:36px;height:36px;border:1px solid #a9c5b2;border-radius:50%;background:white;color:#376e55;font-size:20px}
-  .mobile-gap,.mobile-date,.mobile-root-gap,.mobile-route-event{display:none}
+  .mobile-date,.mobile-route-event{display:none}
   .attachment-warning{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px;margin:10px 0;border:1px solid #e3c7aa;border-radius:12px;background:#fff5ea;color:#75482a;font-size:12px}
   .attachment-warning button{min-height:36px;border:1px solid #d4ae87;border-radius:999px;padding:7px 12px;background:white;color:#75482a;font-size:12px;font-weight:750}
   .chronology-warning{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;margin:10px 0;border:1px solid #ddc9a0;border-radius:12px;background:#f9f5ea;color:#685222;font-size:12px}
@@ -1311,6 +1290,19 @@
   .node-copy small{font-size:12px;color:#566d60}
   .graph-node{width:310px;border-radius:14px}
   .node-main{min-height:76px}
+  .drag-grip{opacity:0}
+  .node-main:hover .drag-grip,.node-main:focus-visible .drag-grip,.graph-node.is-selected .drag-grip{opacity:1}
+  .placement-options{min-width:0;border:1px solid #d5e1d8;border-radius:9px;background:#f9fbf9;color:#416c5e;font-size:12px}
+  .placement-options summary{min-height:40px;padding:10px 8px;cursor:pointer;font-weight:650;box-sizing:border-box}
+  .placement-options button{display:block;width:calc(100% - 12px);margin:0 6px 6px;overflow-wrap:anywhere;text-align:left}
+  @media(min-width:671px){
+    .graph-node{box-sizing:border-box}
+    .node-main{box-sizing:border-box;height:var(--node-main-height)}
+    .node-copy strong{white-space:nowrap;line-height:21px}
+    .node-copy small{line-height:15px}
+    .choice-summary{box-sizing:border-box;height:36px}
+    .choice-list{box-sizing:border-box;height:var(--choice-height)}
+  }
   .time-tick{font-size:12px;color:#557360}
   @media(max-width:1000px){
     .comparison-workspace{grid-template-columns:minmax(0,1fr)}
@@ -1323,13 +1315,11 @@
     .mobile-join-banner button{min-height:32px;padding:5px 10px;border:1px solid #90bda5;border-radius:999px;background:#fff;color:#2f6657}
     .graph-scroll.single .graph-canvas{min-width:0}
     .graph-scroll.single .graph-node{left:auto!important;width:100%}
-    .graph-gap{display:none}
     .graph-canvas{gap:16px}
     .graph-node{width:100%;border-radius:14px}
     .drag-grip{display:none}
     .mobile-route-event{display:inline-flex;margin:8px 10px 0;padding:4px 8px;border-radius:999px;background:#e9f4ed;color:#356c55;font-size:11px;font-weight:750}
     .mobile-date{display:block;margin:0 0 8px;padding:9px 12px;background:#f0f6f0;border-radius:10px;color:#285c48;font-size:13px;font-weight:800}
-    .mobile-gap,.mobile-root-gap{display:block;min-height:40px;margin:4px auto 10px;padding:8px 13px;border:1px dashed #9fc4aa;border-radius:999px;background:#fff;color:#316e56;font-size:12px;font-weight:700}
     .graph-node:has(.mobile-date){margin-top:22px}
     .detail-panel{position:fixed;bottom:0;left:0;right:0;z-index:110;width:100%;max-height:85dvh;overflow:auto;border-radius:20px 20px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -8px 36px #152f2440}
     .mobile-detail-overlay{display:block;position:fixed;inset:0;z-index:109;width:100%;height:100%;border:0;background:#152f2477}

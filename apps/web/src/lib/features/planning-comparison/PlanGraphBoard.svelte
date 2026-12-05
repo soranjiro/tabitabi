@@ -99,7 +99,7 @@
   type DrawNode = { node: PlanGraphNode; x: number; y: number; color: string; label: string; exit: number };
   type DrawEdge = { edge: PlanGraphEdge; path: string; color: string; x: number; y: number };
   function mainHeight(node: PlanGraphNode) {
-    return 76 + 18 * (Number(Boolean(node.location)) + Number(node.participants.length > 0)
+    return 96 + 18 * (Number(Boolean(node.location)) + Number(node.participants.length > 0)
       + Number(Boolean(node.notes || node.link)));
   }
   function choiceHeight(node: PlanGraphNode) {
@@ -862,7 +862,7 @@
           </div>
         {/if}
         <MobileComparisonGrid nodes={drawn.nodes} edges={displayEdges.filter(edge => !folded.includes(edge.id))}
-          {canEdit} {selectedId} joining={joinSourceId !== null}
+          {selectedId} joining={joinSourceId !== null}
           onSelect={id => { const node = displayNodes.find(value => value.id === id); if (node) void chooseNode(node); }} />
       {/if}
       <div class="graph-scroll" class:single={!isBranched} class:mobile-graph-hidden={isBranched}
@@ -912,7 +912,7 @@
               ondragend={() => { draggingId = null; dragOverId = null; }}
               ondrop={event => void dropOn(node, event)}
               onclick={() => void chooseNode(node)} aria-pressed={selectedId === node.id} aria-label={joinSourceId ? node.title + 'に合流' : node.title + 'の予定を開く'}>
-              {#if canEdit}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}<span class="node-mark"><StepTypeIcon type={node.type} size="sm" /></span>
+              <span class="node-mark"><StepTypeIcon type={node.type} size="sm" /></span>
               <span class="node-copy"><strong>{node.title}</strong><small>{localDate(node.start_local) || '日時未定'}{steps.find(step => step.id === node.id)?.time_unspecified ? ' · 時刻未定' : node.end_local.includes('T') ? ' – ' + node.end_local.slice(11, 16) : ''}</small>
                 {#if node.location}<small>{node.location}</small>{/if}
                 {#if node.participants.length}<small class="participants">{node.participants.join('・')}</small>{/if}
@@ -1256,7 +1256,6 @@
   .graph-scroll.single .graph-canvas{width:100%!important;min-width:640px}
   .graph-scroll.single .graph-wires{display:none}
   .graph-scroll.single .graph-node{left:118px!important;width:calc(100% - 138px)}
-  .drag-grip{display:grid;place-items:center;flex:none;font-size:16px;letter-spacing:-3px;color:#90a498;cursor:grab}
   .graph-node.is-drag-over{outline:2px dashed #409477;outline-offset:5px}
   .mobile-date,.mobile-route-event{display:none}
   .attachment-warning{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px;margin:10px 0;border:1px solid #e3c7aa;border-radius:12px;background:#fff5ea;color:#75482a;font-size:12px}
@@ -1290,15 +1289,13 @@
   .node-copy small{font-size:12px;color:#566d60}
   .graph-node{width:310px;border-radius:14px}
   .node-main{min-height:76px}
-  .drag-grip{opacity:0}
-  .node-main:hover .drag-grip,.node-main:focus-visible .drag-grip,.graph-node.is-selected .drag-grip{opacity:1}
   .placement-options{min-width:0;border:1px solid #d5e1d8;border-radius:9px;background:#f9fbf9;color:#416c5e;font-size:12px}
   .placement-options summary{min-height:40px;padding:10px 8px;cursor:pointer;font-weight:650;box-sizing:border-box}
   .placement-options button{display:block;width:calc(100% - 12px);margin:0 6px 6px;overflow-wrap:anywhere;text-align:left}
   @media(min-width:671px){
     .graph-node{box-sizing:border-box}
     .node-main{box-sizing:border-box;height:var(--node-main-height)}
-    .node-copy strong{white-space:nowrap;line-height:21px}
+    .node-copy strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:21px;overflow-wrap:anywhere}
     .node-copy small{line-height:15px}
     .choice-summary{box-sizing:border-box;height:36px}
     .choice-list{box-sizing:border-box;height:var(--choice-height)}
@@ -1317,7 +1314,6 @@
     .graph-scroll.single .graph-node{left:auto!important;width:100%}
     .graph-canvas{gap:16px}
     .graph-node{width:100%;border-radius:14px}
-    .drag-grip{display:none}
     .mobile-route-event{display:inline-flex;margin:8px 10px 0;padding:4px 8px;border-radius:999px;background:#e9f4ed;color:#356c55;font-size:11px;font-weight:750}
     .mobile-date{display:block;margin:0 0 8px;padding:9px 12px;background:#f0f6f0;border-radius:10px;color:#285c48;font-size:13px;font-weight:800}
     .graph-node:has(.mobile-date){margin-top:22px}

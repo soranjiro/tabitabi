@@ -67,13 +67,14 @@ test('classic single-column planning remains usable on mobile, then branches and
     await expect(page.locator('.graph-scroll')).toBeHidden();
     await expect(page.locator('.mobile-compare .stop-card')).toHaveCount(3);
     await page.screenshot({ path: 'test-results/plan-branches-mobile.png', fullPage: false });
-    // Both branches have a persistent + action at their ends. Continue the second
-    // branch without selecting its card or scrolling to a separate detail panel.
-    await expect(page.getByRole('button', { name: 'プランBの次の予定を追加' })).toBeVisible();
-    await page.getByRole('button', { name: 'プランBの次の予定を追加' }).click();
+    // Keep the itinerary free of insertion controls until a stop is selected.
+    await expect(page.locator('.mobile-compare .insert-step')).toHaveCount(0);
+    await pick('プランB');
+    await page.getByRole('button', { name: '＋ この後に追加' }).click();
+    await page.getByRole('dialog', { name: '予定を追加・接続' }).getByRole('button', { name: '＋ 新しい予定を作成' }).click();
     await addBranch('プランBの続き');
     await expect(page.locator('.graph-node')).toHaveCount(4);
-    await expect(page.getByRole('button', { name: 'プランBの続きの次の予定を追加' })).toBeVisible();
+    await expect(page.locator('.mobile-compare .insert-step')).toHaveCount(0);
     await page.screenshot({ path: 'test-results/plan-second-route-continued.png', fullPage: false });
 
     await pick('プランA');
@@ -134,7 +135,9 @@ test('classic single-column planning remains usable on mobile, then branches and
     await expect(page.locator('.mobile-compare')).toBeVisible();
     await expect(page.getByRole('button', { name: '縦一覧' })).toHaveCount(0);
     await expect(page.locator('.mobile-compare .stop-card')).toHaveCount(4);
-    await expect(page.getByRole('button', { name: 'プランBの続きの次の予定を追加' })).toBeVisible();
+    await expect(page.locator('.mobile-compare .insert-step')).toHaveCount(0);
+    await pick('プランBの続き');
+    await expect(page.getByRole('button', { name: '＋ この後に追加' })).toBeVisible();
     await expect(page.getByRole('button', { name: '＋ 新しいプラン' })).toBeVisible();
     await page.screenshot({ path: 'test-results/plan-graph-public.png', fullPage: false });
   } finally {

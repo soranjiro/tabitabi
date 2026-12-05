@@ -28,6 +28,7 @@ test('comparison moves stops, keeps candidates through themes, and edits a publi
     await page.setViewportSize({width:1440,height:1000});
     await page.goto('/itineraries/'+id+'?token='+token);
     await expect(page.locator('.graph-node')).toHaveCount(6);
+    await expect(page.locator('.graph-canvas .graph-gap, .graph-canvas .route-end')).toHaveCount(0);
     await expect(page.getByRole('complementary', { name:'プランと候補' })).toBeVisible();
     const pick = (title: string) => page.locator('.graph-node').filter({ has:page.locator('.node-copy strong').getByText(title,{exact:true}) }).locator('.node-main').click();
     await pick('清水寺');
@@ -123,6 +124,12 @@ test('mobile comparison offers gap insertion and direct existing-step merge', as
   await expect(page.locator('.mobile-compare')).toContainText('プラン B');
   await expect(page.locator('.mobile-compare')).toContainText('東京 出発');
   await expect(page.locator('.mobile-compare')).toContainText('京都のホテルに集合');
+  await expect(page.locator('.mobile-compare .insert-step')).toHaveCount(0);
+  await page.getByRole('button', { name: '東京 出発の予定を開く' }).click();
+  const departure = page.getByRole('region', { name: '選択した予定の操作' });
+  await departure.locator('summary').filter({ hasText: 'この後に追加' }).click();
+  await expect(departure.locator('.placement-options[open] button')).toHaveCount(2);
+  await departure.locator('.panel-heading > button').click();
   await page.getByRole('button', { name: '京都のホテルに集合の予定を開く' }).click();
   await expect(page.locator('.detail-panel h3')).toHaveText('京都のホテルに集合');
   await page.locator('.detail-panel .panel-heading > button').click();
@@ -130,7 +137,8 @@ test('mobile comparison offers gap insertion and direct existing-step merge', as
   const train = page.locator('.mobile-compare .lane-cell').filter({
     has: page.locator('.stop-title strong').getByText('東京 → 京都（新幹線）', { exact: true }),
   });
-  await train.getByRole('button', { name: '東京 → 京都（新幹線）の後に予定を追加・接続' }).click();
+  await train.locator('.stop-card').click();
+  await page.getByRole('button', { name: '＋ この後に追加' }).click();
   const actions = page.getByRole('dialog', { name: '予定を追加・接続' });
   await expect(actions).toBeVisible();
   await actions.getByRole('button', { name: '既存の予定を挿入' }).click();
@@ -138,7 +146,8 @@ test('mobile comparison offers gap insertion and direct existing-step merge', as
   await expect(existing.getByRole('searchbox', { name: '予定を検索' })).toBeVisible();
   await existing.getByRole('button', { name: '閉じる' }).click();
 
-  await train.getByRole('button', { name: '東京 → 京都（新幹線）の後に予定を追加・接続' }).click();
+  await train.locator('.stop-card').click();
+  await page.getByRole('button', { name: '＋ この後に追加' }).click();
   await page.getByRole('dialog', { name: '予定を追加・接続' })
     .getByRole('button', { name: '既存の予定を複製' }).click();
   const copy = page.getByRole('dialog', { name: '既存の予定を複製' });

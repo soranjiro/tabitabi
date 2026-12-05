@@ -3,19 +3,15 @@
   import StepTypeIcon from '$lib/themes/standard/core/icons/StepTypeIcon.svelte';
   import { buildMobileComparisonGrid, type MobileDrawNode } from './mobile-grid-layout';
 
-  let { nodes, edges, selectedId, canEdit, joining = false, onSelect, onInsert, onAppend }: {
+  let { nodes, edges, selectedId, joining = false, onSelect }: {
     nodes: MobileDrawNode[];
     edges: PlanGraphEdge[];
     selectedId: string | null;
-    canEdit: boolean;
     joining?: boolean;
     onSelect: (id: string) => void;
-    onInsert: (from: string | null, to: string | null) => void;
-    onAppend: (from: string) => void;
   } = $props();
 
   const grid = $derived(buildMobileComparisonGrid(nodes, edges));
-  const titles = $derived(new Map(nodes.map(item => [item.node.id, item.node.title])));
   function shortDate(value: string) { return value.slice(5, 10).replace('-', '/'); }
   function timeRange(node: PlanGraphNode) {
     if (!node.start_local) return '日時未定';
@@ -48,10 +44,6 @@
             <div class="lane-cell" class:shared-cell={entry.shared}
               style:grid-column={entry.shared ? '2 / -1' : String(entry.column + 2)}
               style:--route-color={entry.item.color}>
-              {#if canEdit && entry.incoming.length === 0}
-                <button class="insert-step before-step" aria-label={node.title + 'の前に予定を追加'}
-                  onclick={() => onInsert(null, node.id)}>＋ <span>前に追加</span></button>
-              {/if}
               <button class="stop-card" class:is-selected={selectedId === node.id}
                 aria-label={joining ? node.title + 'に合流' : node.title + 'の予定を開く'}
                 aria-pressed={selectedId === node.id} onclick={() => onSelect(node.id)}>
@@ -67,24 +59,6 @@
                 {#if node.kind === 'choices'}<span class="stop-extra">{node.options.length}候補{node.selected_option_id ? ' · 選択済み' : ''}</span>{/if}
                 {#if node.notes || node.link}<span class="stop-extra">{node.notes ? 'メモ' : ''}{node.notes && node.link ? ' · ' : ''}{node.link ? 'リンク' : ''}</span>{/if}
               </button>
-              {#if canEdit}
-                <div class="insert-actions">
-                  {#if entry.outgoing.length === 0}
-                    <button class="insert-step" aria-label={node.title + 'の次の予定を追加'}
-                      onclick={() => onAppend(node.id)}>＋ <span>次の予定</span></button>
-                    <button class="insert-step more-step" aria-label={node.title + 'の後に予定を追加・接続'}
-                      onclick={() => onInsert(node.id, null)}>⋯</button>
-                  {:else if entry.outgoing.length === 1}
-                    <button class="insert-step" aria-label={node.title + 'の後に予定を追加・接続'}
-                      onclick={() => onInsert(node.id, entry.outgoing[0].to)}>＋ <span>途中に追加</span></button>
-                  {:else}
-                    {#each entry.outgoing as edge (edge.id)}
-                      <button class="insert-step" aria-label={(titles.get(edge.to) ?? '次の予定') + 'の前に予定を追加'}
-                        onclick={() => onInsert(node.id, edge.to)}>＋ <span>{edge.label || titles.get(edge.to) || '追加'}</span></button>
-                    {/each}
-                  {/if}
-                </div>
-              {/if}
             </div>
           {/each}
         </div>
@@ -124,11 +98,6 @@
     .stop-title strong{min-width:0;overflow-wrap:anywhere}
     .stop-time,.stop-place,.stop-extra{max-width:100%;overflow-wrap:anywhere;color:#60776a;font-size:11px;line-height:1.45;font-variant-numeric:tabular-nums}
     .stop-extra{font-weight:700;color:#326c50}
-    .insert-actions{position:relative;z-index:1;display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
-    .insert-step{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;max-width:100%;min-height:30px;padding:4px 9px;border:1px dashed #87b49b;border-radius:999px;background:white;color:#2f6657;font-size:14px;font-weight:700}
-    .insert-step span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
-    .before-step{justify-self:center}
-    .more-step{min-width:30px;font-size:18px}
     button:focus-visible,.compare-scroll:focus-visible{outline:2px solid #357764;outline-offset:2px}
   }
 </style>

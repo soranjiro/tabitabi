@@ -31,7 +31,12 @@ export async function verifyToken(token: string, secret?: string): Promise<JwtPa
   try {
     const { payload } = await verify(token, secret, { throwError: true }) as { payload: JwtPayload };
 
-    if (payload.type !== 'itinerary' || !payload.shioriId || payload.exp < Math.floor(Date.now() / 1000)) {
+    const now = Math.floor(Date.now() / 1000);
+    if (!payload || payload.type !== 'itinerary'
+      || typeof payload.shioriId !== 'string' || !payload.shioriId || payload.shioriId.length > 128
+      || !Number.isInteger(payload.iat) || payload.iat > now
+      || !Number.isInteger(payload.exp) || payload.exp <= now
+      || payload.exp <= payload.iat || payload.exp - payload.iat > TOKEN_EXPIRY) {
       return null;
     }
 

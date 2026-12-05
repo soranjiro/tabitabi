@@ -73,6 +73,6 @@ export const GET: RequestHandler = async ({ url, request }) => {
   const response = await fetch(upstream.toString());
   if (!response.ok) throw error(response.status, 'Mapbox API request failed');
   return json(await response.json(), {
-    headers: { 'Cache-Control': 'public, max-age=30, s-maxage=60' },
+    headers: { 'Cache-Control': 'private, no-store' },
   });
 };
